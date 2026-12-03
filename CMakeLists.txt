@@ -83,7 +83,7 @@ libsystem_reexport(
 	xpc src/external/libxpc/libxpc.dylib
 	corecrypto src/external/corecrypto/libcorecrypto.dylib
 	commonCrypto src/external/commoncrypto/libcommonCrypto.dylib
-	system_dnssd src/lib/system/dnssd/libsystem_dnssd.dylib
+	system_dnssd src/external/mDNSResponder/libsystem_dnssd.dylib
 	system_networkextension src/networkextension/libsystem_networkextension.dylib
 	unwind src/external/libunwind/libunwind.dylib
 	system_darwin src/external/libc/libdarwin/libsystem_darwin.dylib
