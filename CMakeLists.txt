@@ -31,7 +31,22 @@ set_source_files_properties(init.c PROPERTIES
 
 set(DYLIB_INSTALL_NAME "/usr/lib/libSystem.B.dylib")
 set(DYLIB_CURRENT_VERSION "1281.0.0")
-add_circular(system FAT
+# The ppc slice (opt-in, see cmake/darling_ppc.cmake) re-exports the libraries that have a ppc build
+add_circular(system FAT PPC PPC_STRICT
+	PPC_SOURCES
+		ppc/init_ppc.c
+	PPC_REEXPORT
+		system_kernel
+		platform
+		compiler_rt
+		macho
+		keymgr
+		system_c
+		system_m
+		system_malloc
+		system_pthread
+		unwind
+		system_blocks
 	SOURCES
 		${libsystem_sources}
 	# libkqueue state is owned by system_kernel, including close/fork hooks.
