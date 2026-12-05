@@ -50,6 +50,7 @@ add_circular(system FAT PPC PPC_STRICT
 		launch
 		system_notify
 		system_asl
+		system_dnssd
 	SOURCES
 		${libsystem_sources}
 	# libkqueue state is owned by system_kernel, including close/fork hooks.
