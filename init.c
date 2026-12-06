@@ -102,6 +102,7 @@ extern void _dyld_fork_child(void);
 extern void xpc_atfork_prepare(void);
 extern void xpc_atfork_parent(void);
 extern void xpc_atfork_child(void);
+extern void bootstrap_init(void); // in liblaunch
 extern void _libSC_info_fork_prepare(void);
 extern void _libSC_info_fork_parent(void);
 extern void _libSC_info_fork_child(void);
@@ -296,6 +297,9 @@ libSystem_initializer(int argc,
 	// must be initialized after dispatch
 	_libtrace_init();
 	_libSystem_ktrace_init_func(LIBTRACE);
+#else
+	// libxpc's initializer sets up bootstrap_port elsewhere; the ppc slice has no libxpc
+	bootstrap_init();
 #endif // !LIBSYSTEM_PPC_SUBSET
 
 #if !TARGET_OS_DRIVERKIT
@@ -463,6 +467,8 @@ libSystem_atfork_child(void)
 	_notify_fork_child();
 #if !LIBSYSTEM_PPC_SUBSET
 	xpc_atfork_child();
+#else
+	bootstrap_init(); // what xpc_atfork_child does elsewhere
 #endif
 #endif // !TARGET_OS_DRIVERKIT
 #if !LIBSYSTEM_PPC_SUBSET
@@ -555,6 +561,8 @@ void libSystem_posix_spawn_child(void) {
 	_notify_fork_child();
 #if !LIBSYSTEM_PPC_SUBSET
 	xpc_atfork_child();
+#else
+	bootstrap_init(); // what xpc_atfork_child does elsewhere
 #endif
 #endif // !TARGET_OS_DRIVERKIT
 #if !LIBSYSTEM_PPC_SUBSET
