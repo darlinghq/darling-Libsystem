@@ -34,7 +34,9 @@ set(DYLIB_CURRENT_VERSION "1281.0.0")
 # The ppc slice (opt-in, see cmake/darling_ppc.cmake) re-exports the libraries that have a ppc build
 add_circular(system FAT PPC PPC_STRICT
 	PPC_SOURCES
-		ppc/init_ppc.c
+		init.c
+	PPC_DEFINITIONS
+		-DPRIVATE=1
 	PPC_REEXPORT
 		system_kernel
 		platform
@@ -51,6 +53,9 @@ add_circular(system FAT PPC PPC_STRICT
 		system_notify
 		system_asl
 		system_dnssd
+		system_dyld
+		system_info
+		system_coreservices
 	SOURCES
 		${libsystem_sources}
 	# libkqueue state is owned by system_kernel, including close/fork hooks.
