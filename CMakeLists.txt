@@ -58,6 +58,8 @@ add_circular(system FAT PPC PPC_STRICT
 		system_coreservices
 		system_copyfile
 		system_configuration
+		commonCrypto
+		corecrypto
 	SOURCES
 		${libsystem_sources}
 	# libkqueue state is owned by system_kernel, including close/fork hooks.
