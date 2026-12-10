@@ -35,6 +35,7 @@
 #include <corecrypto/cc_priv.h>
 #endif
 #include <libc_private.h>
+#include <_libc_init.h>
 #include <pthread.h>
 #include <pthread/private.h>
 #if !TARGET_OS_DRIVERKIT
