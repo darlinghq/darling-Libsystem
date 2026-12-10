@@ -221,7 +221,10 @@ libSystem_initializer(int argc,
 		.pthread_clear_qos_tsd = _pthread_clear_qos_tsd,
 		// V4 functions
 		.pthread_current_stack_contains_np = pthread_current_stack_contains_np,
+	};
+
 #ifdef DARLING
+	static const struct _darling_libkernel_functions darling_kernel_funcs = {
 		.dyld_func_lookup = _dyld_func_lookup,
 		.posix_spawn_prepare = libSystem_posix_spawn_prepare,
 		.posix_spawn_parent = libSystem_posix_spawn_parent,
@@ -230,8 +233,8 @@ libSystem_initializer(int argc,
 		.kqueue_closed_fd = kqueue_closed_fd,
 		.kqueue_close = kqueue_close,
 #endif
-#endif
 	};
+#endif
 
 	static const struct _libpthread_functions libpthread_funcs = {
 		.version = 2,
@@ -252,7 +255,11 @@ libSystem_initializer(int argc,
 	
 	_libSystem_ktrace0(ARIADNE_LIFECYCLE_libsystem_init | DBG_FUNC_START);
 
+#ifdef DARLING
+	__darling_libkernel_init(&libkernel_funcs, &darling_kernel_funcs, envp, apple, vars);
+#else
 	__libkernel_init(&libkernel_funcs, envp, apple, vars);
+#endif
 	_libSystem_ktrace_init_func(KERNEL);
 
 	__libplatform_init(NULL, envp, apple, vars);
