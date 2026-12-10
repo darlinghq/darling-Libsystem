@@ -32,7 +32,12 @@
 
 #include <TargetConditionals.h>
 
-#if defined(__x86_64__) && !TARGET_OS_DRIVERKIT
+/*
+ * Apple dropped the i386 arm in Libsystem-1351, when i386 was removed from the rest of
+ * the build (i386.c, optionallibs_i386, requiredlibs_i386). Darling still builds an
+ * i386 slice, so the i386 trampolines are kept.
+ */
+#if (defined(__i386__) || defined(__x86_64__)) && !TARGET_OS_DRIVERKIT
 
 #define SYM(sym) \
   __asm__(".globl R8289209$_" #sym "; R8289209$_" #sym ": jmp _" #sym)
@@ -64,5 +69,5 @@ SYM(time);
 SYM(unlink);
 SYM(write);
 
-#endif /* defined(__x86_64__) && !TARGET_OS_DRIVERKIT*/
+#endif /* (defined(__i386__) || defined(__x86_64__)) && !TARGET_OS_DRIVERKIT*/
 

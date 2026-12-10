@@ -33,7 +33,9 @@
 
 #include <stdlib.h>
 #include <unistd.h>
+#if !defined(__ppc__)
 #include <corecrypto/cc_priv.h>
+#endif
 #include <_libc_init.h>
 #include <pthread.h>
 #include <pthread/private.h>
@@ -46,7 +48,9 @@
 #include <fcntl.h>
 #include <errno.h>
 #include <sys/kdebug.h>
+#if !defined(DARLING)
 #include <spawn_filtering_private.h>
+#endif
 #include <_libkernel_init.h> // Must be after voucher_private.h
 #include <malloc_implementation.h>
 
@@ -71,7 +75,20 @@
 #endif
 #endif // !SYSTEM_VERSION_COMPAT_ENABLED
 
+#ifdef DARLING
+/* Darling's 32-bit slices have no version-compat support to enable: libsystem_kernel's
+ * __libkernel_init_late() is compiled out for i386, and the ppc slice has no kernel interface. */
+#if defined(__i386__) || defined(__ppc__)
+#undef SYSTEM_VERSION_COMPAT_ENABLED
+#define SYSTEM_VERSION_COMPAT_ENABLED 0
+#endif
+#endif // DARLING
+
 #include <mach-o/dyld_priv.h>
+
+#ifdef DARLING
+extern int _dyld_func_lookup(const char* name, void** address);
+#endif
 
 // system library initialisers
 extern void mach_init(void);			// from libsystem_kernel.dylib
@@ -112,16 +129,23 @@ extern void _malloc_fork_parent(void);
 extern void _malloc_fork_child(void);
 
 extern void _mach_fork_child(void);
+#ifdef DARLING
+extern void _mach_fork_parent(void);
+#endif
 extern void _notify_fork_child(void);
 extern void _dyld_atfork_prepare(void);
 extern void _dyld_atfork_parent(void);
 extern void _dyld_fork_child(void);
+#if !defined(DARLING)
+// The dlopen-lock variants are not implemented by darling-dyld.
 extern void _dyld_dlopen_atfork_prepare(void);
 extern void _dyld_dlopen_atfork_parent(void);
 extern void _dyld_dlopen_atfork_child(void);
+#endif
 extern void xpc_atfork_prepare(void);
 extern void xpc_atfork_parent(void);
 extern void xpc_atfork_child(void);
+extern void bootstrap_init(void); // in liblaunch
 extern void _libSC_info_fork_prepare(void);
 extern void _libSC_info_fork_parent(void);
 extern void _libSC_info_fork_child(void);
@@ -133,6 +157,21 @@ extern void _libcoreservices_fork_child(void);
 extern char *_dirhelper(int, char *, size_t);
 #endif
 
+#ifdef DARLING
+extern void kqueue_atfork(void);
+extern int kqueue_close(int kqfd);
+extern void kqueue_closed_fd(int fd);
+#endif
+
+// The ppc slice of libSystem re-exports the libraries that have a ppc build. libdispatch, libxpc,
+// libsystem_trace, libsystem_darwin, corecrypto, libsystem_configuration and libkqueue have none, so it
+// leaves out their initializers and fork handlers, and kdebug, which has no field in the ppc comm page.
+#if defined(__ppc__)
+#define LIBSYSTEM_PPC_SUBSET 1
+#else
+#define LIBSYSTEM_PPC_SUBSET 0
+#endif
+
 // advance decls for below;
 static void libSystem_atfork_prepare(unsigned int flags, ...);
 static void libSystem_atfork_parent(unsigned int flags, ...);
@@ -141,6 +180,12 @@ static void libSystem_atfork_child(unsigned int flags, ...);
 static inline void __end_prewarm(const char* envp[]);
 
 __attribute__((__visibility__("default"))) void libSystem_init_after_boot_tasks_4launchd(void);
+
+#ifdef DARLING
+void libSystem_posix_spawn_prepare(void);
+void libSystem_posix_spawn_parent(void);
+void libSystem_posix_spawn_child(void);
+#endif
 
 // should_enable_posix_spawn_filtering can only be used after
 // _libxpc_initializer() has run
@@ -155,8 +200,12 @@ const char *__asan_default_options(void);
 static inline void
 _libSystem_ktrace4(uint32_t code, uint64_t a, uint64_t b, uint64_t c, uint64_t d)
 {
+#if LIBSYSTEM_PPC_SUBSET
+	(void)code; (void)a; (void)b; (void)c; (void)d;
+#else
 	if (__builtin_expect(*(volatile uint32_t *)_COMM_PAGE_KDEBUG_ENABLE == 0, 1)) return;
 	kdebug_trace(code, a, b, c, d);
+#endif
 }
 #define _libSystem_ktrace3(code, a, b, c) _libSystem_ktrace4(code, a, b, c, 0)
 #define _libSystem_ktrace2(code, a, b)    _libSystem_ktrace4(code, a, b, 0, 0)
@@ -241,7 +290,14 @@ libSystem_initializer(int argc,
 		      const struct ProgramVars* vars)
 {
 	static const struct _libkernel_functions libkernel_funcs = {
+#if defined(DARLING)
+		/* Version 5 (the malloc_type_* entry points) is not in darling-xnu's copy of
+		 * libsyscall/wrappers/_libkernel_init.h; the table stays at the version its
+		 * libsystem_kernel understands. */
+		.version = 4,
+#else
 		.version = 5,
+#endif
 		// V1 functions
 #if !TARGET_OS_DRIVERKIT
 		.dlsym = dlsym,
@@ -255,7 +311,7 @@ libSystem_initializer(int argc,
 		.pthread_clear_qos_tsd = _pthread_clear_qos_tsd,
 		// V4 functions
 		.pthread_current_stack_contains_np = pthread_current_stack_contains_np,
-#if defined(__LP64__)
+#if defined(__LP64__) && !defined(DARLING)
 		// V5 functions
 		.malloc_type_malloc = malloc_type_malloc,
 		.malloc_type_free = malloc_type_free,
@@ -280,9 +336,26 @@ libSystem_initializer(int argc,
 		.atfork_child_v2 = libSystem_atfork_child,
 	};
 
+#ifdef DARLING
+	static const struct _darling_libkernel_functions darling_kernel_funcs = {
+		.dyld_func_lookup = _dyld_func_lookup,
+		.posix_spawn_prepare = libSystem_posix_spawn_prepare,
+		.posix_spawn_parent = libSystem_posix_spawn_parent,
+		.posix_spawn_child = libSystem_posix_spawn_child,
+#if !LIBSYSTEM_PPC_SUBSET
+		.kqueue_closed_fd = kqueue_closed_fd,
+		.kqueue_close = kqueue_close,
+#endif
+	};
+#endif
+
 	_libSystem_ktrace0(ARIADNE_LIFECYCLE_libsystem_init | DBG_FUNC_START);
 
+#ifdef DARLING
+	__darling_libkernel_init(&libkernel_funcs, &darling_kernel_funcs, envp, apple, vars);
+#else
 	__libkernel_init(&libkernel_funcs, envp, apple, vars);
+#endif
 	_libSystem_ktrace_init_func(KERNEL);
 
 	__libplatform_init(NULL, envp, apple, vars);
@@ -294,7 +367,8 @@ libSystem_initializer(int argc,
 	_libc_initializer(&libc_funcs, envp, apple, vars);
 	_libSystem_ktrace_init_func(LIBC);
 
-#if !TARGET_OS_DRIVERKIT && defined(__LP64__)
+#if !TARGET_OS_DRIVERKIT && defined(__LP64__) && !defined(DARLING)
+	// Darling has no libsanitizers.dylib.
 	_sanitizers_init(envp, apple);
 	_libSystem_ktrace_init_func(SANITIZERS);
 #endif
@@ -311,6 +385,7 @@ libSystem_initializer(int argc,
 	__pthread_late_init(envp, apple, vars);
 #endif
 
+#if !LIBSYSTEM_PPC_SUBSET
 	libdispatch_init();
 	_libSystem_ktrace_init_func(LIBDISPATCH);
 
@@ -326,6 +401,10 @@ libSystem_initializer(int argc,
 	// must be initialized after dispatch
 	_libtrace_init();
 	_libSystem_ktrace_init_func(LIBTRACE);
+#else
+	// libxpc's initializer sets up bootstrap_port elsewhere; the ppc slice has no libxpc
+	bootstrap_init();
+#endif // !LIBSYSTEM_PPC_SUBSET
 
 #if !TARGET_OS_DRIVERKIT
 #if defined(HAVE_SYSTEM_SECINIT)
@@ -338,8 +417,10 @@ libSystem_initializer(int argc,
 	_libSystem_ktrace_init_func(CONTAINERMGR);
 #endif
 
+#if !LIBSYSTEM_PPC_SUBSET
 	__libdarwin_init();
 	_libSystem_ktrace_init_func(DARWIN);
+#endif
 #endif // !TARGET_OS_DRIVERKIT
 
 
@@ -353,8 +434,10 @@ libSystem_initializer(int argc,
 #if !TARGET_OS_DRIVERKIT
 		.dlopen = dlopen,
 		.dlsym = dlsym,
+#if !LIBSYSTEM_PPC_SUBSET
 		// this must come after _libxpc_initializer()
 		.internal_diagnostics = os_variant_has_internal_diagnostics("com.apple.libsystem"),
+#endif
 #else
 		.msl = msl_symbols,
 #endif
@@ -428,12 +511,23 @@ libSystem_initializer(int argc,
 #endif // POSIX_SPAWN_FILTERING_ENABLED
 
 #if SYSTEM_VERSION_COMPAT_ENABLED || POSIX_SPAWN_FILTERING_ENABLED
+#if defined(DARLING)
+	/* Darling's _libkernel_init.h is at version 2: libsystem_kernel has no posix_spawn filtering. */
+	if (enable_system_version_compat || enable_ios_version_compat) {
+#else
 	if (enable_system_version_compat || enable_ios_version_compat || enable_posix_spawn_filtering) {
+#endif
 		struct _libkernel_late_init_config config = {
+#if defined(DARLING)
+			.version = 2,
+#else
 			.version = 3,
+#endif
 			.enable_system_version_compat = enable_system_version_compat,
 			.enable_ios_version_compat = enable_ios_version_compat,
+#if !defined(DARLING)
 			.enable_posix_spawn_filtering = enable_posix_spawn_filtering,
+#endif
 		};
 		__libkernel_init_late(&config);
 	}
@@ -478,7 +572,9 @@ libSystem_atfork_prepare(unsigned int flags, ...)
 	// This is to prevent callbacks/initializers in dlopen'ed code from
 	// deadlocking with everything else. We hope nobody registers a
 	// pthread_atfork handler that calls dlopen.
+#if !defined(DARLING)
 	_dyld_dlopen_atfork_prepare();
+#endif
 
 	if ((flags & LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG) == 0) {
 		// second call client prepare handlers registered with pthread_atfork()
@@ -488,13 +584,19 @@ libSystem_atfork_prepare(unsigned int flags, ...)
 	// third call hardwired fork prepare handlers for Libsystem components
 	// in the _reverse_ order of library initalization above
 #if !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
 	_libSC_info_fork_prepare();
 	xpc_atfork_prepare();
+#endif
 #endif // !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
 	dispatch_atfork_prepare();
+#endif
 	_dyld_atfork_prepare();
-	_malloc_fork_prepare();
+#if !LIBSYSTEM_PPC_SUBSET
 	cc_atfork_prepare();
+#endif
+	_malloc_fork_prepare();
 	_libc_fork_prepare();
 	_pthread_atfork_prepare();
 }
@@ -505,22 +607,34 @@ libSystem_atfork_parent(unsigned int flags, ...)
 	// first call hardwired fork parent handlers for Libsystem components
 	// in the order of library initalization above
 	_pthread_atfork_parent();
+#if !LIBSYSTEM_PPC_SUBSET
 	cc_atfork_parent();
+#endif
 	_malloc_fork_parent();
 	_libc_fork_parent();
 	_dyld_atfork_parent();
+#if !LIBSYSTEM_PPC_SUBSET
 	dispatch_atfork_parent();
+#endif
 #if !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
 	xpc_atfork_parent();
 	_libSC_info_fork_parent();
+#endif
 #endif // !TARGET_OS_DRIVERKIT
+
+#ifdef DARLING
+	_mach_fork_parent();
+#endif
 
 	// second dlopen
 	// Note that this is not in the reverse order from prepare()
 	// This is to avoid deadlock with third-party pthread handlers.
 	// The thinking being that we should fully handle all libSystem code
 	// then jump to third-party code
+#if !defined(DARLING)
 	_dyld_dlopen_atfork_parent();
+#endif
 
 	if ((flags & LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG) == 0) {
 		// third call client parent handlers registered with pthread_atfork()
@@ -535,22 +649,34 @@ libSystem_atfork_child(unsigned int flags, ...)
 	// in the order of library initalization above
 	_mach_fork_child();
 	_pthread_atfork_child();
+#if !LIBSYSTEM_PPC_SUBSET
 	cc_atfork_child();
+#endif
 	_malloc_fork_child();
 	_libc_fork_child(); // _arc4_fork_child calls malloc
 	_dyld_fork_child();
+#if !LIBSYSTEM_PPC_SUBSET
 	dispatch_atfork_child();
+#endif
 #if !TARGET_OS_DRIVERKIT
 #if defined(HAVE_SYSTEM_CORESERVICES)
 	_libcoreservices_fork_child();
 #endif
 	_asl_fork_child();
 	_notify_fork_child();
+#if !LIBSYSTEM_PPC_SUBSET
 	xpc_atfork_child();
+#else
+	bootstrap_init(); // what xpc_atfork_child does elsewhere
+#endif
 #endif // !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
 	_libtrace_fork_child();
+#endif
 #if !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
 	_libSC_info_fork_child();
+#endif
 #endif // !TARGET_OS_DRIVERKIT
 
 	// second dlopen
@@ -558,13 +684,111 @@ libSystem_atfork_child(unsigned int flags, ...)
 	// This is to avoid deadlock with third-party pthread handlers.
 	// The thinking being that we should fully handle all libSystem code
 	// then jump to third-party code
+#if !defined(DARLING)
 	_dyld_dlopen_atfork_child();
+#endif
+
+#ifdef DARLING
+	// Before the client's handlers: they may close descriptors (libuv's does), close() goes through the
+	// kqueue layer, and its locks may have been held at fork time by threads that do not exist here.
+#if !LIBSYSTEM_PPC_SUBSET
+	kqueue_atfork();
+#endif
+#endif
 
 	if ((flags & LIBSYSTEM_ATFORK_HANDLERS_ONLY_FLAG) == 0) {
 		// third call client child handlers registered with pthread_atfork()
 		_pthread_atfork_child_handlers();
 	}
 }
+
+#ifdef DARLING
+/*
+ * libSystem_posix_spawn_{prepare,parent,child}() are called by libsystem_kernel during posix_spawn(2).
+ *
+ * These are identical to libSystem_atfork_{prepare,parent,child}(), except they don't call
+ * pthread_atfork handlers.
+ */
+void libSystem_posix_spawn_prepare(void) {
+	// call hardwired fork prepare handlers for Libsystem components
+	// in the _reverse_ order of library initalization above
+#if !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
+	_libSC_info_fork_prepare();
+	xpc_atfork_prepare();
+#endif
+#endif // !TARGET_OS_DRIVERKIT
+	// dispatch_atfork_prepare is omitted during posix_spawn because posix_spawn
+	// in macOS is a direct kernel spawn, not a userspace fork; freezing the
+	// dispatch queues from a multithreaded process (like cmake/libuv) deadlocks.
+	_dyld_atfork_prepare();
+#if !LIBSYSTEM_PPC_SUBSET
+	cc_atfork_prepare();
+#endif
+	_malloc_fork_prepare();
+	_libc_fork_prepare();
+	_pthread_atfork_prepare();
+};
+
+void libSystem_posix_spawn_parent(void) {
+	// call hardwired fork parent handlers for Libsystem components
+	// in the order of library initalization above
+	_pthread_atfork_parent();
+#if !LIBSYSTEM_PPC_SUBSET
+	cc_atfork_parent();
+#endif
+	_malloc_fork_parent();
+	_libc_fork_parent();
+	_dyld_atfork_parent();
+	// dispatch_atfork_parent omitted to match prepare
+#if !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
+	xpc_atfork_parent();
+	_libSC_info_fork_parent();
+#endif
+#endif // !TARGET_OS_DRIVERKIT
+
+	_mach_fork_parent();
+};
+
+void libSystem_posix_spawn_child(void) {
+	// call hardwired fork child handlers for Libsystem components
+	// in the order of library initalization above
+	_mach_fork_child();
+	_pthread_atfork_child();
+#if !LIBSYSTEM_PPC_SUBSET
+	cc_atfork_child();
+#endif
+	_malloc_fork_child();
+	_libc_fork_child(); // _arc4_fork_child calls malloc
+	_dyld_fork_child();
+	// dispatch_atfork_child omitted to match prepare/parent in posix_spawn
+#if !TARGET_OS_DRIVERKIT
+#if defined(HAVE_SYSTEM_CORESERVICES)
+	_libcoreservices_fork_child();
+#endif
+	_asl_fork_child();
+	_notify_fork_child();
+#if !LIBSYSTEM_PPC_SUBSET
+	xpc_atfork_child();
+#else
+	bootstrap_init(); // what xpc_atfork_child does elsewhere
+#endif
+#endif // !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
+	_libtrace_fork_child();
+#endif
+#if !TARGET_OS_DRIVERKIT
+#if !LIBSYSTEM_PPC_SUBSET
+	_libSC_info_fork_child();
+#endif
+#endif // !TARGET_OS_DRIVERKIT
+
+#if !LIBSYSTEM_PPC_SUBSET
+	kqueue_atfork();
+#endif
+};
+#endif // DARLING
 
 #define DUET_PREWARM_ENV_VAR "ActivePrewarm"
 #define DUET_PREWARM_MACH_SERV "com.apple.dasd.end-prewarm"
