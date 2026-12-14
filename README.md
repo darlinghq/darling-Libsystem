@@ -2,7 +2,7 @@
 
 ## Upstream URL
 
-https://github.com/apple-oss-distributions/Libsystem/tree/Libsystem-1292.120.1
+https://github.com/apple-oss-distributions/Libsystem/tree/Libsystem-1356
 
 ## Updating Source
 
