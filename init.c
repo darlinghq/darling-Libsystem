@@ -43,7 +43,9 @@
 #include <dlfcn.h>
 #include <os/variant_private.h>
 #include <os/feature_private.h>
+#if !defined(__ppc__)
 #include <xpc/private.h>
+#endif
 #endif
 #include <fcntl.h>
 #include <errno.h>
