@@ -81,12 +81,15 @@ function(libsystem_reexport)
 	endwhile(ARGN)
 endfunction(libsystem_reexport)
 
+add_subdirectory(containermanager)
+
 libsystem_reexport(
 	system_sandbox src/sandbox/libsystem_sandbox.dylib
 	system_quarantine src/quarantine/libquarantine.dylib
 	removefile src/external/removefile/libremovefile.dylib
 	system_copyfile src/external/copyfile/libcopyfile.dylib
 	system_coreservices src/libsystem_coreservices/libsystem_coreservices.dylib
+	system_containermanager src/external/libsystem/containermanager/libsystem_containermanager.dylib
 	system_featureflags src/libsystem_featureflags/libsystem_featureflags.dylib
 	system_eligibility src/libsystem_eligibility/libsystem_eligibility.dylib
 	system_coretls src/external/coretls/libsystem_coretls.dylib
