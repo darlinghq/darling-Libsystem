@@ -1,0 +1,5 @@
+set(DYLIB_INSTALL_NAME "/usr/lib/system/libsystem_containermanager.dylib")
+add_darling_library(system_containermanager SHARED persona.c error.c query.c)
+target_link_libraries(system_containermanager PRIVATE system_c system_malloc system_dyld xpc)
+make_fat(system_containermanager)
+install(TARGETS system_containermanager DESTINATION libexec/darling/usr/lib/system)
