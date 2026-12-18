@@ -89,6 +89,14 @@ void container_query_set_identifiers(struct container_query *query, xpc_object_t
 	query->identifiers = identifiers;
 }
 
+/* Evidence: Mac probe X65: returns 0 for every platform value and leaves the query's behaviour unchanged. */
+uint64_t container_query_operation_set_platform(struct container_query *query, uint64_t platform)
+{
+	(void) query;
+	(void) platform;
+	return 0;
+}
+
 void container_query_set_persona_unique_string(struct container_query *query, const char *persona)
 {
 	if (!persona) {
