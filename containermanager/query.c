@@ -78,3 +78,12 @@ const struct container_error *container_query_get_last_error(const struct contai
 {
 	return query->last_error;
 }
+
+// Stub: no container manager runs under Darling, so no query has a result. Returns NULL; a query that was
+// given invalid parameters keeps its error. The parameters beyond the query are not established.
+// Test: tests/container-query-single-result.c
+void *container_query_get_single_result(struct container_query *query, ...)
+{
+	(void) query;
+	return NULL;
+}
