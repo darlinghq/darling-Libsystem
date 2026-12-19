@@ -59,6 +59,15 @@ void container_query_set_identifiers(struct container_query *query, xpc_object_t
 	query->identifiers = identifiers;
 }
 
+/* The call is accepted for every platform value and changes nothing. macOS 26.7.3 leaves the result register unset after it, so
+ * its result is not something callers can use; this returns 0. */
+uint64_t container_query_operation_set_platform(struct container_query *query, uint64_t platform)
+{
+	(void) query;
+	(void) platform;
+	return 0;
+}
+
 void container_query_set_persona_unique_string(struct container_query *query, const char *persona)
 {
 	if (!persona) {
