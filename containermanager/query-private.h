@@ -18,5 +18,6 @@ void container_query_set_identifiers(struct container_query *query, xpc_object_t
 uint64_t container_query_operation_set_platform(struct container_query *query, uint64_t platform);
 void container_query_set_persona_unique_string(struct container_query *query, const char *persona);
 const struct container_error *container_query_get_last_error(const struct container_query *query);
+void *container_query_get_single_result(struct container_query *query, ...);
 
 #endif
