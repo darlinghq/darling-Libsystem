@@ -1,7 +1,8 @@
 // Copyright (C) 2026 Lubos Dolezel
 //
-// container_query_operation_set_platform exists, returns 0 for any platform value and does not change the query's
-// result (Mac probe X65). Marker: CONTAINER_SET_PLATFORM_OK
+// container_query_operation_set_platform is exported by libsystem_containermanager and can be called on a query with any
+// platform value. Its return value is not checked: on macOS 26.7.3 the register that would hold it is left over from an
+// earlier call, so the function reads as void. Marker: CONTAINER_SET_PLATFORM_OK
 #include <dlfcn.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -22,17 +23,14 @@ int main(void)
     }
 
     void *query = create();
-    static const uint64_t values[] = { 0, 1, 6, 10, 100, 0xffffffffULL, 0x100000000ULL };
-    int failures = 0;
-    for (unsigned i = 0; i < sizeof values / sizeof *values; i++) {
-        uint64_t result = set_platform(query, values[i]);
-        if (result != 0) {
-            fprintf(stderr, "FAIL: platform %llu returned %llu\n", (unsigned long long)values[i], (unsigned long long)result);
-            failures++;
-        }
+    if (!query) {
+        fprintf(stderr, "FAIL: container_query_create returned NULL\n");
+        return 1;
     }
+    static const uint64_t values[] = { 0, 1, 6, 10, 100, 0xffffffffULL, 0x100000000ULL };
+    for (unsigned i = 0; i < sizeof values / sizeof *values; i++)
+        (void)set_platform(query, values[i]);
     release(query);
-    if (!failures)
-        printf("CONTAINER_SET_PLATFORM_OK\n");
-    return failures != 0;
+    printf("CONTAINER_SET_PLATFORM_OK\n");
+    return 0;
 }
