@@ -19,7 +19,7 @@ enum { ordinary_app_container_class = 2, enrollment_identifier_limit = 256 };
 
 static const char admitted_data_path[] = "/private/var/db/darling/container-data/Data";
 extern const char *const CONTAINER_PERSONA_PRIMARY;
-extern int __darling_container_lookup_startup_data(const char *identifier, uint32_t length, uint32_t *guest_uid);
+extern int __darling_container_lookup_startup_data(const char *identifier, uint32_t length, uint32_t *guest_uid) __attribute__((weak_import));
 
 static const struct container_error xpc_invalid_reply = {
 	.unlocalized_description = "2→(51) XPC_INVALID_REPLY; ",
@@ -163,6 +163,12 @@ struct container_object *container_query_get_single_result(struct container_quer
 	if (length == 0 || length >= enrollment_identifier_limit || query->flags != 0 ||
 		(query->persona && strcmp(query->persona, CONTAINER_PERSONA_PRIMARY) != 0)) {
 		query->last_error = &container_error_invalid_parameters;
+		return NULL;
+	}
+
+	/* GUESS: a runtime without the startup-data helper reports the documented XPC_INVALID_REPLY failure. */
+	if (!__darling_container_lookup_startup_data) {
+		query->last_error = &xpc_invalid_reply;
 		return NULL;
 	}
 
