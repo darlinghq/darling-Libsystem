@@ -138,8 +138,8 @@ extern void _notify_fork_child(void);
 extern void _dyld_atfork_prepare(void);
 extern void _dyld_atfork_parent(void);
 extern void _dyld_fork_child(void);
-#if !defined(DARLING)
-// The dlopen-lock variants are not implemented by darling-dyld.
+#if !defined(DARLING) || defined(DARLING_DYLD4)
+// The dlopen-lock variants are only implemented by dyld4, not by dyld 852.2.
 extern void _dyld_dlopen_atfork_prepare(void);
 extern void _dyld_dlopen_atfork_parent(void);
 extern void _dyld_dlopen_atfork_child(void);
@@ -574,7 +574,7 @@ libSystem_atfork_prepare(unsigned int flags, ...)
 	// This is to prevent callbacks/initializers in dlopen'ed code from
 	// deadlocking with everything else. We hope nobody registers a
 	// pthread_atfork handler that calls dlopen.
-#if !defined(DARLING)
+#if !defined(DARLING) || defined(DARLING_DYLD4)
 	_dyld_dlopen_atfork_prepare();
 #endif
 
@@ -634,7 +634,7 @@ libSystem_atfork_parent(unsigned int flags, ...)
 	// This is to avoid deadlock with third-party pthread handlers.
 	// The thinking being that we should fully handle all libSystem code
 	// then jump to third-party code
-#if !defined(DARLING)
+#if !defined(DARLING) || defined(DARLING_DYLD4)
 	_dyld_dlopen_atfork_parent();
 #endif
 
@@ -686,7 +686,7 @@ libSystem_atfork_child(unsigned int flags, ...)
 	// This is to avoid deadlock with third-party pthread handlers.
 	// The thinking being that we should fully handle all libSystem code
 	// then jump to third-party code
-#if !defined(DARLING)
+#if !defined(DARLING) || defined(DARLING_DYLD4)
 	_dyld_dlopen_atfork_child();
 #endif
 
