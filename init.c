@@ -161,6 +161,9 @@ extern char *_dirhelper(int, char *, size_t);
 
 #ifdef DARLING
 extern void kqueue_atfork(void);
+extern void __darling_kqueue_fork_prepare(void);
+extern void __darling_kqueue_fork_parent(void);
+extern void __darling_kqueue_fork_child(void);
 extern int kqueue_close(int kqfd);
 extern void kqueue_closed_fd(int fd);
 #endif
@@ -598,6 +601,12 @@ libSystem_atfork_prepare(unsigned int flags, ...)
 #if !LIBSYSTEM_PPC_SUBSET
 	cc_atfork_prepare();
 #endif
+#if defined(DARLING) && !LIBSYSTEM_PPC_SUBSET
+	// The order of the locks a fork holds: dyld's dlopen lock, what pthread_atfork() handlers take, SystemConfiguration,
+	// xpc, dispatch and dyld (whose holders may use a kqueue: dyld runs initializers under its lock), then the kqueues,
+	// then the allocator and the C library, which a thread inside a kqueue can be waiting for.
+	__darling_kqueue_fork_prepare();
+#endif
 	_malloc_fork_prepare();
 	_libc_fork_prepare();
 	_pthread_atfork_prepare();
@@ -614,6 +623,9 @@ libSystem_atfork_parent(unsigned int flags, ...)
 #endif
 	_malloc_fork_parent();
 	_libc_fork_parent();
+#if defined(DARLING) && !LIBSYSTEM_PPC_SUBSET
+	__darling_kqueue_fork_parent();
+#endif
 	_dyld_atfork_parent();
 #if !LIBSYSTEM_PPC_SUBSET
 	dispatch_atfork_parent();
@@ -694,6 +706,7 @@ libSystem_atfork_child(unsigned int flags, ...)
 	// Before the client's handlers: they may close descriptors (libuv's does), close() goes through the
 	// kqueue layer, and its locks may have been held at fork time by threads that do not exist here.
 #if !LIBSYSTEM_PPC_SUBSET
+	__darling_kqueue_fork_child();
 	kqueue_atfork();
 #endif
 #endif
@@ -727,6 +740,10 @@ void libSystem_posix_spawn_prepare(void) {
 #if !LIBSYSTEM_PPC_SUBSET
 	cc_atfork_prepare();
 #endif
+#if defined(DARLING) && !LIBSYSTEM_PPC_SUBSET
+	// In the order libSystem_atfork_prepare() documents.
+	__darling_kqueue_fork_prepare();
+#endif
 	_malloc_fork_prepare();
 	_libc_fork_prepare();
 	_pthread_atfork_prepare();
@@ -741,6 +758,9 @@ void libSystem_posix_spawn_parent(void) {
 #endif
 	_malloc_fork_parent();
 	_libc_fork_parent();
+#if defined(DARLING) && !LIBSYSTEM_PPC_SUBSET
+	__darling_kqueue_fork_parent();
+#endif
 	_dyld_atfork_parent();
 	// dispatch_atfork_parent omitted to match prepare
 #if !TARGET_OS_DRIVERKIT
@@ -787,6 +807,7 @@ void libSystem_posix_spawn_child(void) {
 #endif // !TARGET_OS_DRIVERKIT
 
 #if !LIBSYSTEM_PPC_SUBSET
+	__darling_kqueue_fork_child();
 	kqueue_atfork();
 #endif
 };
