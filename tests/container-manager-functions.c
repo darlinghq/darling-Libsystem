@@ -12,6 +12,10 @@
 static const char *const functions[] = {
     "container_create_or_lookup",
     "container_copy_path",
+    /* Stubs added for callers linking these private container APIs; signatures,
+       behavior, and macOS 26.7.3 presence are not established (dlsym export check only). */
+    "container_get_path",
+    "container_copy_sandbox_token",
     "container_replace",
     "container_free_object",
     NULL
